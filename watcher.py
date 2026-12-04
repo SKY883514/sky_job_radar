@@ -10,9 +10,10 @@ CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 
 MIN_LPA = 5.0  # Rejects any explicitly listed package below 5 LPA
 
-INCLUDE_KEYWORDS = ["full stack", "fullstack", "full-stack", "mern", "software engineer", "software developer"]
+# Strict Full Stack keywords only
+INCLUDE_KEYWORDS = ["full stack", "fullstack", "full-stack", "mern", "mean stack"]
 EXCLUDE_KEYWORDS = ["senior", "sr.", "staff", "principal", "lead", "manager", "director", "head of", "vp", "intern"]
-LOCATION_KEYWORDS = ["hyderabad", "remote", "work from home", "work from anywhere", "anywhere"]
+LOCATION_KEYWORDS = ["hyderabad", "remote", "work from home", "work from anywhere", "anywhere", "worldwide"]
 
 GREENHOUSE_COMPANIES = [
     "stripe", "vercel", "figma", "gitlab", "discord", "databricks", "cloudflare",
@@ -50,34 +51,26 @@ def check_package(text):
         return True, "Undisclosed (Tech Product Co.)"
     clean = re.sub(r"<[^>]+>", " ", text)
 
-    # 1. Check INR LPA mentions (e.g., "6 LPA", "5-8 LPA", "4.5 lpa")
     lpa_matches = re.findall(r"(\d+(?:\.\d+)?)\s*(?:-\s*(\d+(?:\.\d+)?))?\s*lpa", clean, re.IGNORECASE)
     if lpa_matches:
-        highs = [float(hi or lo) for lo, hi in lpa_matches]
-        max_lpa = max(highs)
+        max_lpa = max(float(hi or lo) for lo, hi in lpa_matches)
         if max_lpa < MIN_LPA:
-            return False, f"₹{max_lpa} LPA (Below {MIN_LPA} LPA)"
+            return False, f"₹{max_lpa} LPA"
         return True, f"₹{max_lpa:g} LPA"
 
-    # 2. Check INR annual figures (e.g., "₹6,00,000" or "INR 700000")
     inr_matches = re.findall(r"(?:₹|rs\.?|inr)\s*(\d[\d,]{4,})", clean, re.IGNORECASE)
     if inr_matches:
-        amounts = [float(x.replace(",", "")) for x in inr_matches]
-        annual = max(amounts)
-        if annual >= 100000:  # Ignore small monthly stipends/bonuses if annual is present
+        annual = max(float(x.replace(",", "")) for x in inr_matches)
+        if annual >= 100000:
             lpa = annual / 100000.0
             if lpa < MIN_LPA:
                 return False, f"₹{lpa:.1f} LPA"
             return True, f"₹{lpa:.1f} LPA"
 
-    # 3. Check USD annual figures (e.g., "$60,000" or "$80k")
     usd_matches = re.findall(r"\$\s*(\d{2,3}(?:,\d{3})+|\d{2,3}k)", clean, re.IGNORECASE)
     if usd_matches:
-        vals = []
-        for m in usd_matches:
-            v = float(m.lower().replace("k", "000").replace(",", ""))
-            if v >= 5000:
-                vals.append(v)
+        vals = [float(m.lower().replace("k", "000").replace(",", "")) for m in usd_matches]
+        vals = [v for v in vals if v >= 5000]
         if vals:
             max_usd = max(vals)
             approx_lpa = (max_usd * 84) / 100000.0
@@ -153,9 +146,29 @@ def check_ashby(seen):
             continue
     return hits
 
+def check_remoteok(seen):
+    hits = []
+    try:
+        res = requests.get("https://remoteok.com/api?tag=full-stack", headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+        if res.status_code == 200:
+            for job in res.json()[1:]:  # First element is API legal metadata
+                job_id = f"rok_{job.get('id')}"
+                title = job.get("position", "")
+                loc = job.get("location") or "Remote (Global)"
+                if job_id not in seen and is_match(title, loc):
+                    sal_min = job.get("salary_min") or 0
+                    sal_max = job.get("salary_max") or 0
+                    if sal_max and (sal_max * 84) / 100000.0 < MIN_LPA:
+                        continue
+                    pkg = f"${int(sal_min):,} - ${int(sal_max):,}/yr" if sal_max else "Undisclosed (Global Remote)"
+                    hits.append((job_id, f"🚀 {title}\n🏢 {job.get('company', 'Remote Co.')}\n📍 {loc}\n💰 {pkg}\n🔗 {job.get('url', '')}"))
+    except Exception:
+        pass
+    return hits
+
 if __name__ == "__main__":
     seen = load_seen()
-    candidates = check_greenhouse(seen) + check_lever(seen) + check_ashby(seen)
+    candidates = check_greenhouse(seen) + check_lever(seen) + check_ashby(seen) + check_remoteok(seen)
     sent_count = 0
 
     for job_id, alert in candidates[:20]:
@@ -165,4 +178,4 @@ if __name__ == "__main__":
             time.sleep(0.3)
 
     save_seen(seen)
-    print(f"Sent {sent_count} roles (>= {MIN_LPA} LPA). {max(0, len(candidates) - sent_count)} still queued.")
+    print(f"Sent {sent_count} Full Stack roles (>= {MIN_LPA} LPA). {max(0, len(candidates) - sent_count)} still queued.")
