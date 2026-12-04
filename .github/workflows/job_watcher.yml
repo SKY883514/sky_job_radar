@@ -1,0 +1,29 @@
+name: Global Full Stack Job Watcher
+
+on:
+  schedule:
+    - cron: '*/20 * * * *' # Runs automatically every 20 minutes
+  workflow_dispatch:       # Lets you trigger a test run manually anytime
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - run: python watcher.py
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      - name: Save seen jobs state
+        run: |
+          git config user.name "JobBot"
+          git config user.email "bot@users.noreply.github.com"
+          git add seen_jobs.json
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Update seen jobs" && git push)
