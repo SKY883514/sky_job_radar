@@ -3,8 +3,8 @@ import os
 import requests
 
 SEEN_FILE = "seen_jobs.json"
-TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"]
-CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]
+TELEGRAM_TOKEN = os.environ["TELEGRAM_TOKEN"].strip()
+CHAT_ID = os.environ["TELEGRAM_CHAT_ID"].strip()
 
 KEYWORDS = ["full stack", "fullstack", "full-stack", "mern", "software engineer"]
 
