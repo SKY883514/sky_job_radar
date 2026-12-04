@@ -29,12 +29,13 @@ def save_seen(seen):
 
 def send_telegram(msg):
     url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-    requests.post(url, json={
+    clean_msg = msg.replace("*", "").replace("`", "")
+    res = requests.post(url, json={
         "chat_id": CHAT_ID,
-        "text": msg,
-        "parse_mode": "Markdown",
+        "text": clean_msg,
         "disable_web_page_preview": True
     })
+    print(f"Telegram status: {res.status_code} | {res.text}")
 
 def is_match(title):
     t = title.lower()
